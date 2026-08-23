@@ -1,0 +1,79 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #FAF8F5;
+    color: #2F2F2F;
+    overflow-x: hidden;
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+
+  .dark body {
+    background-color: #181E24;
+    color: #F3F4F6;
+  }
+}
+
+/* Glassmorphism Styles */
+.glass-card {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid #E8E4DF;
+  box-shadow: 0 10px 30px -10px rgba(110, 142, 153, 0.12);
+}
+
+.dark .glass-card {
+  background: rgba(34, 42, 50, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid #2E3842;
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.4);
+}
+
+/* Sidebar Gradient */
+.bg-sidebar-gradient {
+  background: linear-gradient(180deg, #6E8E99 0%, #B7C8D1 100%);
+}
+
+/* Scrollbar Customization */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #B7C8D1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #6E8E99;
+}
+
+/* Pulsing Status Badges */
+.pulse-available {
+  box-shadow: 0 0 0 0 rgba(110, 142, 153, 0.7);
+  animation: pulse-ocean 2s infinite;
+}
+
+@keyframes pulse-ocean {
+  0% {
+    box-shadow: 0 0 0 0 rgba(110, 142, 153, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(110, 142, 153, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(110, 142, 153, 0);
+  }
+}
