@@ -20,7 +20,6 @@ import { ParkingMap } from './pages/ParkingMap';
 import { History } from './pages/History';
 import { Reservations } from './pages/Reservations';
 import { Analytics } from './pages/Analytics';
-import { AIPrediction } from './pages/AIPrediction';
 import { Heatmap } from './pages/Heatmap';
 import { EVCharging } from './pages/EVCharging';
 import { AdminSettings } from './pages/AdminSettings';
@@ -85,7 +84,6 @@ const MainLayout = () => {
             <Route path="/history" element={<History />} />
             <Route path="/reservations" element={<Reservations />} />
             <Route path="/analytics" element={<Analytics />} />
-            <Route path="/ai-prediction" element={<AIPrediction />} />
             <Route path="/heatmap" element={<Heatmap />} />
             <Route path="/ev-charging" element={<EVCharging />} />
             <Route path="/settings" element={<AdminSettings />} />

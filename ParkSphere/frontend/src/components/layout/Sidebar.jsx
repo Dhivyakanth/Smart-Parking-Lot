@@ -7,7 +7,6 @@ import {
   History, 
   CalendarCheck, 
   BarChart3, 
-  Sparkles, 
   Flame, 
   Zap, 
   Settings, 
@@ -29,7 +28,6 @@ export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
     { name: 'Parking History', path: '/history', icon: History },
     { name: 'Reservations', path: '/reservations', icon: CalendarCheck },
     { name: 'Analytics', path: '/analytics', icon: BarChart3 },
-    { name: 'AI Prediction', path: '/ai-prediction', icon: Sparkles },
     { name: 'Parking Heatmap', path: '/heatmap', icon: Flame },
     { name: 'EV Charging', path: '/ev-charging', icon: Zap },
     { name: 'Admin Settings', path: '/settings', icon: Settings }
