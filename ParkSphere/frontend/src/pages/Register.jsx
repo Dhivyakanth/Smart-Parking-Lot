@@ -11,13 +11,13 @@ export const Register = () => {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
-    password: '',
-    role: 'Operator'
+    password: ''
   });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (register(formData.name, formData.email, formData.password, formData.role)) {
+    // Role is assigned server-side: self-service signups are always Operator
+    if (await register(formData.name, formData.email, formData.password)) {
       navigate('/');
     }
   };
@@ -88,20 +88,6 @@ export const Register = () => {
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-app-text dark:text-gray-200 mb-1">
-                Initial Account Role
-              </label>
-              <select
-                value={formData.role}
-                onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                className="w-full px-4 py-3 rounded-xl bg-app-bg dark:bg-app-darkBg border border-app-border text-xs font-bold text-app-text dark:text-white focus:ring-2 focus:ring-ocean/40"
-              >
-                <option value="Operator">Parking Operator</option>
-                <option value="Admin">Administrator</option>
-              </select>
-            </div>
-
             <button
               type="submit"
               className="w-full py-3.5 bg-ocean hover:bg-terracotta text-white font-extrabold text-xs rounded-xl shadow-saas flex items-center justify-center gap-2 transition-all"
@@ -110,6 +96,10 @@ export const Register = () => {
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
+
+          <p className="text-center text-[11px] text-app-subtext pt-2">
+            Already registered? <Link to="/login" className="font-bold text-ocean hover:underline">Sign in</Link>
+          </p>
         </GlassCard>
       </div>
     </div>

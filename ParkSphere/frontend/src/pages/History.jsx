@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { GlassCard } from '../components/common/GlassCard';
 import { useParking } from '../context/ParkingContext';
+import { useAuth } from '../context/AuthContext';
 import { exportHistoryToCSV, generateReceiptPDF } from '../services/pdfGenerator';
-import { Search, Download, FileText, Calendar, Filter, ArrowDownToLine } from 'lucide-react';
+import { Search, FileText, Trash2, ArrowDownToLine } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 
 export const History = () => {
-  const { history } = useParking();
+  const { history, deleteHistoryRecord } = useParking();
+  const { isAdmin } = useAuth();
   const [searchParams] = useSearchParams();
 
   const initialSearch = searchParams.get('search') || '';
@@ -93,7 +95,7 @@ export const History = () => {
                 <th className="py-3.5 px-4">Entry / Exit Time</th>
                 <th className="py-3.5 px-4">Duration</th>
                 <th className="py-3.5 px-4">Fee Paid</th>
-                <th className="py-3.5 px-4 text-right">PDF Invoice</th>
+                <th className="py-3.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-app-border dark:divide-app-darkBorder">
@@ -117,14 +119,29 @@ export const History = () => {
                     </td>
                     <td className="py-3.5 px-4 font-bold text-app-text dark:text-gray-200">{item.durationFormatted}</td>
                     <td className="py-3.5 px-4 font-black text-emerald-600">₹{item.totalFee} ({item.paymentMethod})</td>
-                    <td className="py-3.5 px-4 text-right">
-                      <button
-                        onClick={() => generateReceiptPDF(item)}
-                        className="p-2 text-ocean hover:text-terracotta hover:bg-ocean/10 rounded-xl transition-colors"
-                        title="Download PDF Receipt"
-                      >
-                        <FileText className="w-4 h-4" />
-                      </button>
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => generateReceiptPDF(item)}
+                          className="p-2 text-ocean hover:text-terracotta hover:bg-ocean/10 rounded-xl transition-colors"
+                          title="Download PDF Receipt"
+                        >
+                          <FileText className="w-4 h-4" />
+                        </button>
+                        {isAdmin && (
+                          <button
+                            onClick={() => {
+                              if (window.confirm(`Delete record ${item.receiptId} for ${item.vehicleNumber}? This cannot be undone.`)) {
+                                deleteHistoryRecord(item.id);
+                              }
+                            }}
+                            className="p-2 text-red-500/70 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-xl transition-colors"
+                            title="Delete Record (Admin)"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))

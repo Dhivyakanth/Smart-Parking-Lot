@@ -1,13 +1,14 @@
 const ParkingSlot = require('../models/ParkingSlot');
 const Vehicle = require('../models/Vehicle');
 const ParkingHistory = require('../models/ParkingHistory');
+const Notification = require('../models/Notification');
 const { calculateParkingFee } = require('../services/pricingEngine');
 const { findOptimalSlot } = require('../services/slotAllocator');
 
 // GET all parking slots
 exports.getAllSlots = async (req, res) => {
   try {
-    const slots = await ParkingSlot.find();
+    const slots = await ParkingSlot.find().sort({ slotNumber: 1 });
     res.json(slots);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -33,6 +34,15 @@ exports.updateSlotStatus = async (req, res) => {
 exports.registerVehicleEntry = async (req, res) => {
   try {
     const { vehicleNumber, ownerName, mobileNumber, vehicleType, vehicleColor, vehicleBrand, purposeOfVisit, entryGate } = req.body;
+
+    // Duplicate check: vehicle already parked
+    const existing = await Vehicle.findOne({
+      vehicleNumber: vehicleNumber.toUpperCase(),
+      status: { $in: ['Active', 'Overstayed'] }
+    });
+    if (existing) {
+      return res.status(400).json({ message: `Vehicle ${vehicleNumber.toUpperCase()} is already currently parked in Slot ${existing.slotNumber}!` });
+    }
 
     const availableSlots = await ParkingSlot.find({ status: 'Available' });
     const allocatedSlot = findOptimalSlot(availableSlots, vehicleType);
@@ -61,6 +71,14 @@ exports.registerVehicleEntry = async (req, res) => {
     await ParkingSlot.findByIdAndUpdate(allocatedSlot._id, {
       status: 'Occupied',
       currentVehicle: vehicle._id
+    });
+
+    await Notification.create({
+      title: '🚘 Vehicle Entry Registered',
+      message: `${vehicle.vehicleNumber} (${vehicle.vehicleType}) parked in Slot ${allocatedSlot.slotNumber}`,
+      type: 'INFO',
+      vehicleNumber: vehicle.vehicleNumber,
+      slotNumber: allocatedSlot.slotNumber
     });
 
     res.status(201).json({ vehicle, allocatedSlot });
@@ -114,6 +132,14 @@ exports.processVehicleExit = async (req, res) => {
 
     // Delete active vehicle record
     await Vehicle.findByIdAndDelete(vehicleId);
+
+    await Notification.create({
+      title: '✅ Vehicle Exited Successfully',
+      message: `${vehicle.vehicleNumber} cleared Slot ${vehicle.slotNumber}. Fee collected: ₹${historyRecord.totalFee}`,
+      type: 'SUCCESS',
+      vehicleNumber: vehicle.vehicleNumber,
+      slotNumber: vehicle.slotNumber
+    });
 
     res.json({ message: 'Vehicle exit processed', history: historyRecord });
   } catch (err) {

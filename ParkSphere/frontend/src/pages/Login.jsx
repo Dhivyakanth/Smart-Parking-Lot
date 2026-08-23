@@ -1,26 +1,23 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
-import { Car, Lock, Mail, ShieldCheck, UserCheck, ArrowRight } from 'lucide-react';
+import { Car, Lock, Mail, ArrowRight } from 'lucide-react';
 import { GlassCard } from '../components/common/GlassCard';
 
 export const Login = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
 
-  const [email, setEmail] = useState('admin@parksphere.ai');
-  const [password, setPassword] = useState('password123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (login(email, password, email.includes('admin') ? 'Admin' : 'Operator')) {
-      navigate('/');
-    }
-  };
-
-  const handleQuickLogin = (role) => {
-    const mail = role === 'Admin' ? 'admin@parksphere.ai' : 'operator@parksphere.ai';
-    if (login(mail, 'password123', role)) {
+    setSubmitting(true);
+    const ok = await login(email, password);
+    setSubmitting(false);
+    if (ok) {
       navigate('/');
     }
   };
@@ -77,38 +74,17 @@ export const Login = () => {
 
             <button
               type="submit"
-              className="w-full py-3.5 bg-ocean hover:bg-terracotta text-white font-extrabold text-xs rounded-xl shadow-saas flex items-center justify-center gap-2 transition-all"
+              disabled={submitting}
+              className="w-full py-3.5 bg-ocean hover:bg-terracotta text-white font-extrabold text-xs rounded-xl shadow-saas flex items-center justify-center gap-2 transition-all disabled:opacity-60"
             >
-              <span>Sign In to Dashboard</span>
+              <span>{submitting ? 'Signing In…' : 'Sign In to Dashboard'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
 
-          {/* Demo Autofill Buttons */}
-          <div className="pt-4 border-t border-app-border dark:border-app-darkBorder space-y-2">
-            <p className="text-[11px] font-bold text-center text-app-subtext uppercase tracking-wider">
-              Quick One-Click Demo Access
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('Admin')}
-                className="py-2.5 px-3 bg-ocean/15 text-ocean hover:bg-ocean hover:text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5"
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>Demo Admin</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('Operator')}
-                className="py-2.5 px-3 bg-sand-light text-app-text hover:bg-terracotta hover:text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5"
-              >
-                <UserCheck className="w-4 h-4" />
-                <span>Demo Operator</span>
-              </button>
-            </div>
-          </div>
+          <p className="text-center text-[11px] text-app-subtext">
+            No account? <Link to="/register" className="font-bold text-ocean hover:underline">Register here</Link>
+          </p>
         </GlassCard>
       </div>
     </div>

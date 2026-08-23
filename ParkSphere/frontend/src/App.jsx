@@ -29,7 +29,7 @@ import { Login } from './pages/Login';
 import { Register } from './pages/Register';
 
 const MainLayout = () => {
-  const { user } = useAuth();
+  const { user, initializing } = useAuth();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
@@ -39,6 +39,14 @@ const MainLayout = () => {
 
   const [ticketVehicle, setTicketVehicle] = useState(null);
   const [ticketModalOpen, setTicketModalOpen] = useState(false);
+
+  if (initializing) {
+    return (
+      <div className="min-h-screen bg-app-bg dark:bg-app-darkBg flex items-center justify-center">
+        <div className="animate-pulse text-xs font-bold text-app-subtext">Restoring session…</div>
+      </div>
+    );
+  }
 
   if (!user) {
     return <Navigate to="/login" replace />;

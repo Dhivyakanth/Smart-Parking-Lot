@@ -1,273 +1,214 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
-import { initializeDataStore, setStoredData } from '../services/mockEngine';
-import { allocateSmartSlot } from '../utils/slotAllocator';
-import { calculateFee } from '../utils/feeCalculator';
+import api, { normalize, normalizeList, getApiError } from '../services/api';
 import { generateReceiptPDF } from '../services/pdfGenerator';
 
 const ParkingContext = createContext();
 
+const EMPTY_DATA = {
+  slots: [],
+  vehicles: [],
+  history: [],
+  reservations: [],
+  evStations: [],
+  notifications: []
+};
+
 export const ParkingProvider = ({ children }) => {
-  const [data, setData] = useState(() => initializeDataStore());
+  const [data, setData] = useState(EMPTY_DATA);
+  const [loading, setLoading] = useState(true);
+  const serverOnline = useRef(true);
 
   const { slots, vehicles: activeVehicles, history, reservations, evStations, notifications } = data;
 
-  // Persist state updates to local storage
-  const updateDataState = (newPartial) => {
-    setData(prev => {
-      const next = { ...prev, ...newPartial };
-      if (newPartial.slots) setStoredData('parksphere_slots_v1', next.slots);
-      if (newPartial.vehicles) setStoredData('parksphere_vehicles_v1', next.vehicles);
-      if (newPartial.history) setStoredData('parksphere_history_v1', next.history);
-      if (newPartial.reservations) setStoredData('parksphere_reservations_v1', next.reservations);
-      if (newPartial.evStations) setStoredData('parksphere_ev_v1', next.evStations);
-      if (newPartial.notifications) setStoredData('parksphere_notifications_v1', next.notifications);
-      return next;
-    });
-  };
+  // Fetch the complete dataset from the backend
+  const fetchAll = async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const [slotsRes, vehiclesRes, historyRes, reservationsRes, evRes, notifRes] = await Promise.all([
+        api.get('/slots'),
+        api.get('/vehicles'),
+        api.get('/history'),
+        api.get('/reservations'),
+        api.get('/ev'),
+        api.get('/notifications')
+      ]);
 
-  // Overstay Alert Engine - Check active vehicles every 30 seconds
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const now = Date.now();
-      let updatedVehicles = [...activeVehicles];
-      let newAlerts = [];
-
-      updatedVehicles.forEach((v, index) => {
-        const entryMs = new Date(v.entryTime).getTime();
-        const durationHours = (now - entryMs) / (1000 * 60 * 60);
-
-        if (durationHours > 4 && !v.isOverstayed) {
-          updatedVehicles[index] = { ...v, isOverstayed: true, status: 'Overstayed' };
-          newAlerts.push({
-            id: 'notif_' + Date.now() + index,
-            title: '🚨 Overstay Alert Warning',
-            message: `Vehicle ${v.vehicleNumber} at Slot ${v.slotNumber} has exceeded the 4-hour parking limit.`,
-            type: 'OVERSTAY',
-            read: false,
-            timestamp: new Date().toISOString(),
-            vehicleNumber: v.vehicleNumber,
-            slotNumber: v.slotNumber
-          });
-        }
+      setData({
+        slots: normalizeList(slotsRes.data),
+        vehicles: normalizeList(vehiclesRes.data),
+        history: normalizeList(historyRes.data),
+        reservations: normalizeList(reservationsRes.data),
+        evStations: normalizeList(evRes.data),
+        notifications: normalizeList(notifRes.data)
       });
 
-      if (newAlerts.length > 0) {
-        updateDataState({
-          vehicles: updatedVehicles,
-          notifications: [...newAlerts, ...notifications]
-        });
-        toast.error(`ALERT: ${newAlerts.length} vehicle(s) exceeded 4h limit!`, { duration: 5000 });
+      if (!serverOnline.current) {
+        serverOnline.current = true;
+        toast.success('Backend reconnected');
       }
-    }, 30000);
-
-    return () => clearInterval(interval);
-  }, [activeVehicles, notifications]);
-
-  // Action 1: Register Vehicle Entry & Auto Allocate Slot
-  const registerVehicleEntry = (formData) => {
-    const { vehicleNumber, ownerName, mobileNumber, vehicleType, vehicleColor, vehicleBrand, purposeOfVisit, entryGate } = formData;
-
-    // Check duplicate active vehicle
-    const existing = activeVehicles.find(v => v.vehicleNumber.toLowerCase() === vehicleNumber.trim().toLowerCase() && v.status === 'Active');
-    if (existing) {
-      toast.error(`Vehicle ${vehicleNumber} is already currently parked in Slot ${existing.slotNumber}!`);
-      return null;
+    } catch (error) {
+      if (!silent || serverOnline.current) {
+        serverOnline.current = false;
+        toast.error(getApiError(error, 'Failed to load data'), { duration: 6000 });
+      }
+    } finally {
+      if (!silent) setLoading(false);
     }
-
-    // Allocate Slot
-    const allocation = allocateSmartSlot(slots, vehicleType);
-    if (!allocation.slot) {
-      toast.error(allocation.message);
-      return null;
-    }
-
-    const assignedSlot = allocation.slot;
-    const now = new Date();
-    const qrCode = `PKSP-${vehicleNumber.replace(/\s+/g, '').toUpperCase()}-${assignedSlot.slotNumber}-${Math.floor(1000 + Math.random() * 9000)}`;
-
-    const newVehicle = {
-      id: 'veh_' + Date.now(),
-      vehicleNumber: vehicleNumber.toUpperCase(),
-      ownerName,
-      mobileNumber,
-      vehicleType,
-      vehicleColor: vehicleColor || 'Default',
-      vehicleBrand: vehicleBrand || 'Generic',
-      purposeOfVisit: purposeOfVisit || 'Visitor',
-      entryGate: entryGate || 'Gate 1',
-      slotNumber: assignedSlot.slotNumber,
-      entryTime: now.toISOString(),
-      qrTicketCode: qrCode,
-      status: 'Active',
-      isOverstayed: false
-    };
-
-    // Update Slot status to Occupied
-    const updatedSlots = slots.map(s => 
-      s.id === assignedSlot.id ? { ...s, status: 'Occupied', currentVehicleId: newVehicle.id } : s
-    );
-
-    const newNotification = {
-      id: 'notif_' + Date.now(),
-      title: '🚘 Vehicle Entry Registered',
-      message: `${newVehicle.vehicleNumber} (${newVehicle.vehicleType}) parked in Slot ${newVehicle.slotNumber}`,
-      type: 'INFO',
-      read: false,
-      timestamp: now.toISOString(),
-      vehicleNumber: newVehicle.vehicleNumber,
-      slotNumber: newVehicle.slotNumber
-    };
-
-    updateDataState({
-      slots: updatedSlots,
-      vehicles: [newVehicle, ...activeVehicles],
-      notifications: [newNotification, ...notifications]
-    });
-
-    toast.success(`Allocated Slot ${assignedSlot.slotNumber} for ${newVehicle.vehicleNumber}`);
-    return newVehicle;
   };
 
-  // Action 2: Process Vehicle Exit & Fee Calculation
-  const processVehicleExit = (vehicleId, paymentMethod = 'UPI') => {
+  // Initial load + live polling so backend cron events (overstay/expiry) appear automatically
+  useEffect(() => {
+    fetchAll();
+    const interval = setInterval(() => fetchAll(true), 30000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Action 1: Register Vehicle Entry & Auto Allocate Slot
+  const registerVehicleEntry = async (formData) => {
+    try {
+      const { data: res } = await api.post('/slots/entry', formData);
+      const vehicle = normalize(res.vehicle);
+
+      setData(prev => ({
+        ...prev,
+        vehicles: [vehicle, ...prev.vehicles],
+        slots: prev.slots.map(s =>
+          s.slotNumber === vehicle.slotNumber ? { ...s, status: 'Occupied', currentVehicleId: vehicle.id } : s
+        )
+      }));
+      fetchAll(true); // sync notifications & canonical slot state
+
+      toast.success(`Allocated Slot ${vehicle.slotNumber} for ${vehicle.vehicleNumber}`);
+      return vehicle;
+    } catch (error) {
+      toast.error(getApiError(error, 'Vehicle entry failed'));
+      return null;
+    }
+  };
+
+  // Action 2: Process Vehicle Exit & Fee Calculation (fee computed on backend)
+  const processVehicleExit = async (vehicleId, paymentMethod = 'UPI') => {
     const vehicle = activeVehicles.find(v => v.id === vehicleId || v.vehicleNumber === vehicleId || v.slotNumber === vehicleId);
     if (!vehicle) {
       toast.error('Vehicle record not found!');
       return null;
     }
 
-    const exitTime = new Date();
-    const isEV = vehicle.vehicleType === 'EV' || vehicle.slotNumber.startsWith('EV');
-    
-    // Fee computation
-    const feeDetails = calculateFee({
-      vehicleType: vehicle.vehicleType,
-      entryTime: vehicle.entryTime,
-      exitTime,
-      isEVCharging: isEV
-    });
+    try {
+      const { data: res } = await api.post('/slots/exit', { vehicleId: vehicle.id, paymentMethod });
+      const record = normalize(res.history);
 
-    const receiptId = `RCP-${exitTime.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      setData(prev => ({
+        ...prev,
+        vehicles: prev.vehicles.filter(v => v.id !== vehicle.id),
+        history: [record, ...prev.history],
+        slots: prev.slots.map(s =>
+          s.slotNumber === vehicle.slotNumber ? { ...s, status: 'Available', currentVehicleId: null } : s
+        )
+      }));
+      fetchAll(true);
 
-    const historyRecord = {
-      id: 'hist_' + Date.now(),
-      vehicleNumber: vehicle.vehicleNumber,
-      ownerName: vehicle.ownerName,
-      mobileNumber: vehicle.mobileNumber,
-      vehicleType: vehicle.vehicleType,
-      slotNumber: vehicle.slotNumber,
-      entryTime: vehicle.entryTime,
-      exitTime: exitTime.toISOString(),
-      durationMinutes: feeDetails.totalMinutes,
-      durationFormatted: feeDetails.durationFormatted,
-      baseFee: feeDetails.rawFee,
-      overstayPenalty: feeDetails.overstayPenalty,
-      discount: feeDetails.discount,
-      totalFee: feeDetails.totalFee,
-      paymentMethod,
-      receiptId,
-      processedBy: 'Operator Gate Console'
-    };
-
-    // Free the parking slot
-    const updatedSlots = slots.map(s => 
-      s.slotNumber === vehicle.slotNumber ? { ...s, status: 'Available', currentVehicleId: null } : s
-    );
-
-    // Remove from active vehicles
-    const updatedVehicles = activeVehicles.filter(v => v.id !== vehicle.id);
-
-    const newNotification = {
-      id: 'notif_' + Date.now(),
-      title: '✅ Vehicle Exited Successfully',
-      message: `${vehicle.vehicleNumber} cleared Slot ${vehicle.slotNumber}. Fee collected: ₹${feeDetails.totalFee}`,
-      type: 'SUCCESS',
-      read: false,
-      timestamp: exitTime.toISOString(),
-      vehicleNumber: vehicle.vehicleNumber,
-      slotNumber: vehicle.slotNumber
-    };
-
-    updateDataState({
-      slots: updatedSlots,
-      vehicles: updatedVehicles,
-      history: [historyRecord, ...history],
-      notifications: [newNotification, ...notifications]
-    });
-
-    toast.success(`Exit completed! Fee collected: ₹${feeDetails.totalFee}`);
-    
-    // Auto generate PDF receipt download
-    generateReceiptPDF(historyRecord);
-
-    return historyRecord;
+      toast.success(`Exit completed! Fee collected: ₹${record.totalFee}`);
+      generateReceiptPDF(record);
+      return record;
+    } catch (error) {
+      toast.error(getApiError(error, 'Exit processing failed'));
+      return null;
+    }
   };
 
-  // Action 3: Reserve Parking Slot
-  const reserveSlot = (reservationData) => {
-    const { ownerName, mobileNumber, vehicleNumber, vehicleType, slotNumber, notes } = reservationData;
+  // Action 3: Reserve Parking Slot (30 min hold)
+  const reserveSlot = async (reservationData) => {
+    try {
+      const { data: reservation } = await api.post('/reservations', reservationData);
 
-    const targetSlot = slots.find(s => s.slotNumber === slotNumber);
-    if (!targetSlot) {
-      toast.error('Selected slot does not exist!');
+      setData(prev => ({
+        ...prev,
+        reservations: [normalize(reservation), ...prev.reservations],
+        slots: prev.slots.map(s =>
+          s.slotNumber === reservation.slotNumber ? { ...s, status: 'Reserved' } : s
+        )
+      }));
+      fetchAll(true);
+
+      toast.success(`Slot ${reservation.slotNumber} reserved! Holds for 30 minutes.`);
+      return true;
+    } catch (error) {
+      toast.error(getApiError(error, 'Reservation failed'));
       return false;
     }
-
-    if (targetSlot.status !== 'Available') {
-      toast.error(`Slot ${slotNumber} is currently ${targetSlot.status} and cannot be reserved.`);
-      return false;
-    }
-
-    const now = new Date();
-    const expiry = new Date(now.getTime() + 30 * 60 * 1000); // 30 mins
-
-    const newReservation = {
-      id: 'res_' + Date.now(),
-      reservationId: `RES-${Math.floor(10000 + Math.random() * 90000)}`,
-      ownerName,
-      mobileNumber,
-      vehicleNumber: vehicleNumber.toUpperCase(),
-      vehicleType,
-      slotNumber,
-      startTime: now.toISOString(),
-      expiryTime: expiry.toISOString(),
-      status: 'Active',
-      notes: notes || 'Pre-booked slot',
-      reservationFee: 50
-    };
-
-    const updatedSlots = slots.map(s => 
-      s.slotNumber === slotNumber ? { ...s, status: 'Reserved' } : s
-    );
-
-    updateDataState({
-      slots: updatedSlots,
-      reservations: [newReservation, ...reservations]
-    });
-
-    toast.success(`Slot ${slotNumber} reserved for ${vehicleNumber}! Holds for 30 minutes.`);
-    return true;
   };
 
   // Action 4: Update Slot Status (Admin Override)
-  const updateSlotStatus = (slotNumber, newStatus) => {
-    const updatedSlots = slots.map(s => 
-      s.slotNumber === slotNumber ? { ...s, status: newStatus } : s
-    );
-    updateDataState({ slots: updatedSlots });
-    toast.success(`Slot ${slotNumber} status updated to ${newStatus}`);
+  const updateSlotStatus = async (slotNumber, newStatus) => {
+    try {
+      await api.post('/slots/status', { slotNumber, status: newStatus });
+      setData(prev => ({
+        ...prev,
+        slots: prev.slots.map(s => (s.slotNumber === slotNumber ? { ...s, status: newStatus } : s))
+      }));
+      fetchAll(true);
+      toast.success(`Slot ${slotNumber} status updated to ${newStatus}`);
+    } catch (error) {
+      toast.error(getApiError(error, 'Slot update failed'));
+    }
   };
 
   // Action 5: Notification Actions
-  const markNotificationRead = (notifId) => {
-    const updated = notifications.map(n => n.id === notifId ? { ...n, read: true } : n);
-    updateDataState({ notifications: updated });
+  const markNotificationRead = async (notifId) => {
+    setData(prev => ({
+      ...prev,
+      notifications: prev.notifications.map(n => (n.id === notifId ? { ...n, read: true } : n))
+    }));
+    try {
+      await api.patch(`/notifications/${notifId}/read`);
+    } catch {
+      /* local state already updated; next poll will reconcile */
+    }
   };
 
-  const clearAllNotifications = () => {
-    updateDataState({ notifications: [] });
-    toast.success('All notifications cleared');
+  const clearAllNotifications = async () => {
+    setData(prev => ({ ...prev, notifications: [] }));
+    try {
+      await api.delete('/notifications');
+      toast.success('All notifications cleared');
+    } catch (error) {
+      toast.error(getApiError(error, 'Could not clear notifications'));
+    }
+  };
+
+  // Action 7: Delete a history record (admin only, enforced server-side too)
+  const deleteHistoryRecord = async (recordId) => {
+    try {
+      await api.delete(`/history/${recordId}`);
+      setData(prev => ({
+        ...prev,
+        history: prev.history.filter(h => h.id !== recordId)
+      }));
+      toast.success('History record deleted');
+    } catch (error) {
+      toast.error(getApiError(error, 'Delete failed'));
+    }
+  };
+
+  // Action 8: Toggle EV Charging Session
+  const toggleEvSession = async (chargerId, vehicleNumber) => {
+    try {
+      const { data: station } = await api.post('/ev/toggle', { chargerId, vehicleNumber });
+      const normalized = normalize(station);
+      setData(prev => ({
+        ...prev,
+        evStations: prev.evStations.map(s => (s.chargerId === chargerId ? normalized : s))
+      }));
+      toast.success(
+        normalized.status === 'Charging'
+          ? `Charging session started on ${chargerId}`
+          : `Charging session stopped for ${chargerId}`
+      );
+    } catch (error) {
+      toast.error(getApiError(error, 'EV toggle failed'));
+    }
   };
 
   return (
@@ -278,12 +219,15 @@ export const ParkingProvider = ({ children }) => {
       reservations,
       evStations,
       notifications,
+      loading,
       registerVehicleEntry,
       processVehicleExit,
       reserveSlot,
       updateSlotStatus,
       markNotificationRead,
-      clearAllNotifications
+      clearAllNotifications,
+      deleteHistoryRecord,
+      toggleEvSession
     }}>
       {children}
     </ParkingContext.Provider>

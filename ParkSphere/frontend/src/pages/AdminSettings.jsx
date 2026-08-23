@@ -3,11 +3,11 @@ import { GlassCard } from '../components/common/GlassCard';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { VEHICLE_RATES } from '../utils/feeCalculator';
-import { Settings, ShieldCheck, UserCheck, RefreshCw, Sun, Moon, Database } from 'lucide-react';
+import { ShieldCheck, UserCheck, Sun, Moon } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export const AdminSettings = () => {
-  const { user, switchRole, isAdmin } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { darkMode, toggleDarkMode } = useTheme();
 
   const [rates, setRates] = useState(VEHICLE_RATES);
@@ -20,13 +20,6 @@ export const AdminSettings = () => {
     toast.success(`Updated ${type} hourly rate to ₹${newRate}/hr`);
   };
 
-  const handleResetData = () => {
-    if (window.confirm('Reset local storage to fresh seed data?')) {
-      localStorage.clear();
-      window.location.reload();
-    }
-  };
-
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
       <div className="flex items-center justify-between">
@@ -34,7 +27,7 @@ export const AdminSettings = () => {
           <h2 className="text-2xl font-black text-app-text dark:text-white tracking-tight">
             Admin Panel & System Settings
           </h2>
-          <p className="text-xs text-app-subtext">Manage pricing rates, user roles, system configuration, and seed data</p>
+          <p className="text-xs text-app-subtext">Manage pricing rates, user roles, system configuration</p>
         </div>
       </div>
 
@@ -54,15 +47,9 @@ export const AdminSettings = () => {
             <p className="text-xs text-app-subtext mt-0.5">
               {isAdmin ? 'Full System Administrative Privileges' : 'Operator Gate Console & Vehicle Entry Mode'}
             </p>
+            <p className="text-[10px] text-app-subtext mt-0.5">Roles are assigned by an administrator and cannot be switched here.</p>
           </div>
         </div>
-
-        <button
-          onClick={() => switchRole(isAdmin ? 'Operator' : 'Admin')}
-          className="px-4 py-2 bg-ocean text-white font-bold text-xs rounded-xl hover:bg-terracotta transition-colors shadow-sm"
-        >
-          Switch Role to {isAdmin ? 'Operator' : 'Admin'}
-        </button>
       </GlassCard>
 
       {/* Hourly Rate Configuration */}
@@ -108,20 +95,6 @@ export const AdminSettings = () => {
           >
             {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
             <span>{darkMode ? 'Dark Theme' : 'Light Theme'}</span>
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between p-4 bg-red-50/50 dark:bg-red-950/20 rounded-2xl border border-red-200 dark:border-red-900/40">
-          <div>
-            <h4 className="font-bold text-xs text-red-700 dark:text-red-300">Reset Local Storage & Reseed Data</h4>
-            <p className="text-[11px] text-red-600/80 dark:text-red-400">Restore factory sample slots, active vehicles, history & alerts</p>
-          </div>
-          <button
-            onClick={handleResetData}
-            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl flex items-center gap-2 shadow-sm transition-colors"
-          >
-            <Database className="w-4 h-4" />
-            <span>Reset Demo Store</span>
           </button>
         </div>
       </GlassCard>

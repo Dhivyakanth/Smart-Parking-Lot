@@ -19,7 +19,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 
 export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
-  const { user, switchRole, isAdmin } = useAuth();
+  const { user, isAdmin } = useAuth();
 
   const navItems = [
     { name: 'Dashboard', path: '/', icon: LayoutDashboard },
@@ -89,27 +89,18 @@ export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
           </nav>
         </div>
 
-        {/* Bottom Role Switcher & User Profile */}
+        {/* Bottom Role Badge & User Profile */}
         <div className="p-4 border-t border-white/20 bg-black/10 backdrop-blur-sm">
-          {/* Quick Role Switcher Banner */}
-          <div className="mb-3 p-2.5 bg-white/15 rounded-xl border border-white/20 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              {isAdmin ? (
-                <ShieldCheck className="w-4 h-4 text-emerald-300" />
-              ) : (
-                <UserCheck className="w-4 h-4 text-amber-300" />
-              )}
-              <span className="text-xs font-bold text-white tracking-wide">
-                {user?.role || 'Operator'} Role
-              </span>
-            </div>
-            <button
-              onClick={() => switchRole(isAdmin ? 'Operator' : 'Admin')}
-              className="text-[10px] font-extrabold uppercase px-2 py-1 bg-white text-ocean-700 rounded-lg hover:bg-terracotta hover:text-white transition-colors shadow-sm"
-              title="Switch user role mode"
-            >
-              Switch
-            </button>
+          {/* Role Badge (assigned server-side) */}
+          <div className="mb-3 p-2.5 bg-white/15 rounded-xl border border-white/20 flex items-center gap-2">
+            {isAdmin ? (
+              <ShieldCheck className="w-4 h-4 text-emerald-300" />
+            ) : (
+              <UserCheck className="w-4 h-4 text-amber-300" />
+            )}
+            <span className="text-xs font-bold text-white tracking-wide">
+              {user?.role || 'Operator'} Role
+            </span>
           </div>
 
           {/* User Footer */}
